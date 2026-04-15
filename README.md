@@ -1,6 +1,6 @@
 # ReasonForge — Interactive Test-Time Compute Laboratory
 
-**Live:** _deploys to Vercel on push_ · **Niche:** inference-time scaling for reasoning models · **Built:** 2026-04-15
+**Live:** https://reasonforge.vercel.app · **Niche:** inference-time scaling for reasoning models · **Built:** 2026-04-15
 
 Seven interactive modules for exploring every major test-time compute strategy on the canonical Game-of-24 benchmark. You sweep compute budgets, watch scaling curves emerge, drive MCTS rollouts by hand, visualize Tree-of-Thoughts beams, and catch Self-Refine reward-hacking in the Goodhart regime — all in a single static HTML page with a real Game-of-24 solver running under the hood.
 
