@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ReasonForge — Interactive Test-Time Compute Laboratory</title>
+<meta name="description" content="An interactive laboratory for test-time compute and reasoning-model strategies: Best-of-N, CoT, Tree-of-Thoughts, MCTS with Process Reward Models, and live scaling curves." />
+<link rel="icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='28' fill='%23050816' stroke='%2300e5ff' stroke-width='3'/><path d='M20 44 L32 20 L44 44 Z' fill='none' stroke='%23ff3df0' stroke-width='2.5'/><circle cx='32' cy='34' r='3' fill='%2300e5ff'/></svg>" />
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050816;--panel:#0a0f24;--panel2:#0f152f;--border:#1f2a4d;
+    --ink:#e6f0ff;--muted:#90a0cc;--dim:#5a6a95;
+    --cyan:#00e5ff;--magenta:#ff3df0;--amber:#ffb23d;--green:#3dffb7;--red:#ff4d6d;
+  }
+  html,body{background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,sans-serif;}
+  .mono{font-family:"JetBrains Mono",ui-monospace,monospace;}
+  .panel{background:linear-gradient(180deg,var(--panel) 0%,var(--panel2) 100%);border:1px solid var(--border);border-radius:14px;}
+  .glow-cyan{box-shadow:0 0 0 1px rgba(0,229,255,.25),0 0 30px -6px rgba(0,229,255,.35);}
+  .glow-mag{box-shadow:0 0 0 1px rgba(255,61,240,.25),0 0 30px -6px rgba(255,61,240,.35);}
+  .chip{display:inline-flex;align-items:center;gap:.4rem;padding:.15rem .55rem;border:1px solid var(--border);border-radius:999px;font-size:.72rem;color:var(--muted);background:rgba(255,255,255,.02);}
+  .tab-btn{border:1px solid transparent;color:var(--muted);}
+  .tab-btn.active{color:var(--ink);border-color:var(--border);background:var(--panel);}
+  .btn{background:linear-gradient(180deg,#0f1a3b,#0b142f);border:1px solid var(--border);color:var(--ink);padding:.45rem .8rem;border-radius:8px;font-size:.82rem;transition:all .15s;}
+  .btn:hover{border-color:var(--cyan);color:#fff;}
+  .btn-primary{background:linear-gradient(180deg,#003b44,#00252e);border-color:var(--cyan);color:#d6fbff;}
+  .btn-primary:hover{box-shadow:0 0 24px -6px var(--cyan);}
+  .btn-mag{background:linear-gradient(180deg,#3a0a36,#250624);border-color:var(--magenta);color:#ffd1fb;}
+  .btn-mag:hover{box-shadow:0 0 24px -6px var(--magenta);}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;background:#1a2447;border-radius:4px;outline:none;}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;border-radius:50%;background:var(--cyan);cursor:pointer;box-shadow:0 0 10px var(--cyan);}
+  input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--cyan);cursor:pointer;border:none;}
+  select,input[type=number],input[type=text]{background:#0a1128;border:1px solid var(--border);color:var(--ink);padding:.35rem .6rem;border-radius:6px;font-size:.82rem;}
+  .grid-bg{background-image:linear-gradient(rgba(0,229,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.06) 1px,transparent 1px);background-size:28px 28px;}
+  .shine{background:linear-gradient(90deg,transparent,rgba(0,229,255,.15),transparent);background-size:200% 100%;animation:shine 3s linear infinite;}
+  @keyframes shine{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
+  .pulse-dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan);animation:pulse 1.6s ease-in-out infinite;}
+  @keyframes pulse{0%,100%{opacity:.3;transform:scale(.9);}50%{opacity:1;transform:scale(1.15);}}
+  .num-k{color:var(--cyan);}.num-m{color:var(--magenta);}.num-a{color:var(--amber);}.num-g{color:var(--green);}
+  .tree-svg{background:radial-gradient(ellipse at top,#0a1231,var(--bg));border-radius:10px;border:1px solid var(--border);}
+  .log-line{animation:slideIn .25s ease-out;}
+  @keyframes slideIn{from{opacity:0;transform:translateX(-6px);}to{opacity:1;transform:translateX(0);}}
+  details summary{cursor:pointer;list-style:none;}
+  details summary::-webkit-details-marker{display:none;}
+  .kbd{font-family:"JetBrains Mono",monospace;background:#111a3a;border:1px solid var(--border);padding:.05rem .35rem;border-radius:4px;font-size:.72rem;color:var(--muted);}
+  .scroll-thin::-webkit-scrollbar{width:6px;height:6px;}
+  .scroll-thin::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+  .diverge{border-left:2px solid var(--magenta);padding-left:.6rem;}
+  .converge{border-left:2px solid var(--green);padding-left:.6rem;}
+</style>
+</head>
+<body class="min-h-screen">
+
+<!-- HEADER -->
+<header class="relative border-b border-[var(--border)] overflow-hidden">
+  <div class="absolute inset-0 grid-bg opacity-40"></div>
+  <div class="absolute inset-x-0 bottom-0 h-px shine"></div>
+  <div class="relative max-w-7xl mx-auto px-6 py-5 flex flex-wrap items-center gap-4">
+    <div class="flex items-center gap-3">
+      <svg width="34" height="34" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="28" fill="#050816" stroke="#00e5ff" stroke-width="2.5"/>
+        <path d="M20 44 L32 20 L44 44 Z" fill="none" stroke="#ff3df0" stroke-width="2.2"/>
+        <circle cx="32" cy="34" r="3" fill="#00e5ff"/>
+      </svg>
+      <div>
+        <h1 class="text-xl font-extrabold tracking-tight">ReasonForge</h1>
+        <p class="text-[0.72rem] text-[var(--muted)] -mt-0.5">Interactive Test-Time Compute Laboratory</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 flex-wrap ml-auto">
+      <span class="chip"><span class="pulse-dot"></span> live compute engine</span>
+      <span class="chip">Game-of-24 corpus · <span class="mono num-k" id="corpusCount">—</span> puzzles</span>
+      <span class="chip">tokens burnt · <span class="mono num-a" id="tokensBurnt">0</span></span>
+      <span class="chip">solved · <span class="mono num-g" id="solvedCount">0</span>/<span class="mono" id="triedCount">0</span></span>
+    </div>
+  </div>
+  <!-- Tabs -->
+  <nav class="relative max-w-7xl mx-auto px-6 pb-3 flex gap-1 flex-wrap text-sm">
+    <button class="tab-btn active px-3 py-1.5 rounded-lg" data-tab="scaling">① Scaling Lab</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="bestofn">② Best-of-N</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="cot">③ Chain-of-Thought</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="tot">④ Tree-of-Thoughts</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="mcts">⑤ MCTS + PRM</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="refine">⑥ Self-Refine</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="arena">⑦ Arena</button>
+    <button class="tab-btn px-3 py-1.5 rounded-lg" data-tab="theory">📘 Theory</button>
+  </nav>
+</header>
+
+<!-- MAIN -->
+<main class="max-w-7xl mx-auto p-6 space-y-6">
+
+  <!-- ============================= TAB: SCALING LAB ============================= -->
+  <section data-pane="scaling" class="space-y-5">
+    <div class="panel p-5 glow-cyan">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Scaling Lab — the inference-compute frontier</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">Sweep the test-time compute budget and watch every strategy trace its own scaling curve on the Game-of-24 benchmark. This is the diagram behind <em>Scaling LLM Test-Time Compute Optimally</em> (Snell et al., 2024) — but live and interactive.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="scalingRun" class="btn btn-primary">▶ Run sweep</button>
+          <button id="scalingClear" class="btn">Clear</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[1fr_320px] gap-5">
+        <div class="panel p-3">
+          <svg id="scalingChart" viewBox="0 0 720 420" class="w-full h-[420px]"></svg>
+        </div>
+        <div class="space-y-4">
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)]">
+            <div class="text-xs text-[var(--muted)] mb-2">Controls</div>
+            <label class="text-xs block mb-1 flex justify-between"><span>Problems per point</span><span class="mono num-k" id="scalingNVal">30</span></label>
+            <input type="range" id="scalingN" min="10" max="80" value="30" step="5" />
+            <label class="text-xs block mt-3 mb-1 flex justify-between"><span>Max compute (log2)</span><span class="mono num-k" id="scalingCVal">6</span></label>
+            <input type="range" id="scalingC" min="3" max="8" value="6" step="1" />
+            <label class="text-xs block mt-3 mb-1 flex justify-between"><span>Noise σ (policy)</span><span class="mono num-k" id="scalingNoiseVal">0.35</span></label>
+            <input type="range" id="scalingNoise" min="0" max="1" value="0.35" step="0.05" />
+          </div>
+          <div class="panel p-3 text-xs space-y-1.5">
+            <div class="font-semibold text-sm mb-1">Strategies on chart</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[#5a6a95]"></span>Greedy (1×)</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[var(--cyan)]"></span>Best-of-N + ORM</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[var(--magenta)]"></span>Self-consistency (CoT-SC)</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[var(--amber)]"></span>Tree-of-Thoughts (BFS)</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[var(--green)]"></span>MCTS + PRM</div>
+            <div class="flex items-center gap-2"><span class="inline-block w-3 h-0.5 bg-[var(--red)]"></span>Self-Refine</div>
+          </div>
+          <div class="panel p-3 text-xs text-[var(--muted)]">
+            <span class="text-[var(--ink)] font-semibold">What to look for:</span> below ~2<sup>3</sup> compute all strategies hug greedy; between 2<sup>4</sup>–2<sup>6</sup> search methods pull ahead; MCTS+PRM maintains the highest slope because process rewards prune bad trajectories cheaper than outcome rewards. This is the core empirical finding of 2024–2026 inference scaling work.
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: BEST-OF-N ============================= -->
+  <section data-pane="bestofn" class="hidden space-y-5">
+    <div class="panel p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Best-of-N sampling with an Outcome Reward Model</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">Sample N independent attempts at the same puzzle, score each with an ORM, keep the best. Compare three aggregators: <b>Best-of-N</b>, <b>Majority</b> (self-consistency), and <b>Weighted-vote</b> (soft-max-over-reward).</p>
+        </div>
+        <div class="flex gap-2 items-center">
+          <button id="bonNew" class="btn">🎲 New puzzle</button>
+          <button id="bonRun" class="btn btn-primary">▶ Sample N</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[300px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Current puzzle</div>
+            <div id="bonPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+            <div class="text-center text-xs text-[var(--muted)]">combine with + − × ÷ to reach <span class="mono num-g">24</span></div>
+          </div>
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)]">
+            <div class="text-xs text-[var(--muted)] mb-2">Controls</div>
+            <label class="text-xs flex justify-between"><span>N candidates</span><span class="mono num-k" id="bonNVal">16</span></label>
+            <input type="range" id="bonN" min="1" max="64" value="16" step="1" />
+            <label class="text-xs mt-3 flex justify-between"><span>Sampling temperature</span><span class="mono num-k" id="bonTempVal">0.8</span></label>
+            <input type="range" id="bonTemp" min="0.05" max="1.5" value="0.8" step="0.05" />
+            <label class="text-xs mt-3 flex justify-between"><span>ORM noise σ</span><span class="mono num-k" id="bonOrmVal">0.15</span></label>
+            <input type="range" id="bonOrm" min="0" max="0.6" value="0.15" step="0.05" />
+          </div>
+          <div class="panel p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Pass@1</span><span class="mono num-k" id="bonPass1">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Pass@N</span><span class="mono num-k" id="bonPassN">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Best-of-N (ORM)</span><span class="mono num-g" id="bonBon">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Majority vote</span><span class="mono num-m" id="bonMaj">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Weighted vote</span><span class="mono num-a" id="bonWtd">—</span></div>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-2">Candidates (ORM score bars · green = correct · pink = wrong)</div>
+            <div id="bonCandidates" class="grid grid-cols-2 md:grid-cols-4 gap-2 max-h-[520px] overflow-auto scroll-thin"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: CoT ============================= -->
+  <section data-pane="cot" class="hidden space-y-5">
+    <div class="panel p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Chain-of-Thought explorer · self-consistency voting</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">Watch a single chain of reasoning unfold step by step — or sample K chains and vote on the final answer (Wang et al. 2023, "Self-Consistency Improves CoT").</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="cotNew" class="btn">🎲 New puzzle</button>
+          <button id="cotRun" class="btn btn-primary">▶ Stream K chains</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[300px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Puzzle</div>
+            <div id="cotPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+          </div>
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)]">
+            <div class="text-xs text-[var(--muted)] mb-2">Controls</div>
+            <label class="text-xs flex justify-between"><span>K chains</span><span class="mono num-k" id="cotKVal">8</span></label>
+            <input type="range" id="cotK" min="1" max="32" value="8" step="1" />
+            <label class="text-xs mt-3 flex justify-between"><span>Temperature</span><span class="mono num-k" id="cotTempVal">0.9</span></label>
+            <input type="range" id="cotTemp" min="0.1" max="1.5" value="0.9" step="0.05" />
+            <label class="text-xs mt-3 flex justify-between"><span>Stream speed (ms)</span><span class="mono num-k" id="cotSpeedVal">120</span></label>
+            <input type="range" id="cotSpeed" min="30" max="400" value="120" step="10" />
+          </div>
+          <div class="panel p-3 text-xs space-y-1">
+            <div class="font-semibold text-sm mb-1">Vote tally</div>
+            <div id="cotTally" class="space-y-1"></div>
+          </div>
+        </div>
+        <div class="panel p-3">
+          <div class="text-xs text-[var(--muted)] mb-2">Streaming chains</div>
+          <div id="cotStream" class="font-mono text-[0.78rem] leading-relaxed max-h-[540px] overflow-auto scroll-thin space-y-2"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: TREE OF THOUGHTS ============================= -->
+  <section data-pane="tot" class="hidden space-y-5">
+    <div class="panel p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Tree-of-Thoughts · BFS / DFS / Beam search with value-guided pruning</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">The Yao et al. (2023) classic, reproduced live. Each node is a partial Game-of-24 state (remaining numbers after an operation). A simulated LLM-judge scores every frontier node with a value in [0,1]; the search keeps only the top-<i>b</i> at each ply.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="totNew" class="btn">🎲 New puzzle</button>
+          <button id="totRun" class="btn btn-primary">▶ Search</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[260px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Puzzle</div>
+            <div id="totPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+          </div>
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)] space-y-2">
+            <div class="text-xs text-[var(--muted)] mb-1">Controls</div>
+            <label class="text-xs flex justify-between"><span>Strategy</span>
+              <select id="totStrat"><option value="bfs">BFS (beam)</option><option value="dfs">DFS</option><option value="beam">Beam b-greedy</option></select>
+            </label>
+            <label class="text-xs flex justify-between"><span>Beam width b</span><span class="mono num-k" id="totBVal">4</span></label>
+            <input type="range" id="totB" min="1" max="12" value="4" step="1" />
+            <label class="text-xs flex justify-between"><span>Value threshold</span><span class="mono num-k" id="totThVal">0.25</span></label>
+            <input type="range" id="totTh" min="0" max="0.9" value="0.25" step="0.05" />
+          </div>
+          <div class="panel p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Nodes expanded</span><span class="mono num-k" id="totNodes">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Found solution</span><span class="mono num-g" id="totSolved">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Depth reached</span><span class="mono num-a" id="totDepth">—</span></div>
+          </div>
+        </div>
+        <div class="panel p-3">
+          <svg id="totSvg" viewBox="0 0 900 520" class="w-full h-[560px] tree-svg"></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: MCTS ============================= -->
+  <section data-pane="mcts" class="hidden space-y-5">
+    <div class="panel p-5 glow-mag">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">MCTS reasoner with a Process Reward Model</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">The o1/R1/Claude-Mythos flavour. Each rollout expands a node by UCB1 = <span class="mono">q̂ + c·√(ln N / n)</span>, simulates to a terminal, and backpropagates the PRM-averaged step reward. Watch the tree grow — the highest-q branch glows green.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="mctsNew" class="btn">🎲 New puzzle</button>
+          <button id="mctsRun" class="btn btn-mag">▶ 1 rollout</button>
+          <button id="mctsBurst" class="btn btn-mag">▶ 50 rollouts</button>
+          <button id="mctsReset" class="btn">Reset tree</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[260px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Puzzle</div>
+            <div id="mctsPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+          </div>
+          <div class="panel p-3 bg-[rgba(255,61,240,.03)] space-y-2">
+            <div class="text-xs text-[var(--muted)] mb-1">UCB1 + PRM controls</div>
+            <label class="text-xs flex justify-between"><span>Exploration c</span><span class="mono num-m" id="mctsCVal">1.41</span></label>
+            <input type="range" id="mctsC" min="0" max="3" value="1.41" step="0.01" />
+            <label class="text-xs flex justify-between"><span>PRM weight</span><span class="mono num-m" id="mctsPrmVal">0.70</span></label>
+            <input type="range" id="mctsPrm" min="0" max="1" value="0.7" step="0.05" />
+            <label class="text-xs flex justify-between"><span>PRM noise σ</span><span class="mono num-m" id="mctsPrmNVal">0.20</span></label>
+            <input type="range" id="mctsPrmN" min="0" max="0.7" value="0.2" step="0.05" />
+          </div>
+          <div class="panel p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Rollouts</span><span class="mono num-m" id="mctsRollouts">0</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Nodes</span><span class="mono num-m" id="mctsNodes">1</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Best root Q</span><span class="mono num-g" id="mctsBestQ">—</span></div>
+            <div class="flex justify-between"><span class="text-[var(--muted)]">Solution found</span><span class="mono num-g" id="mctsFound">—</span></div>
+          </div>
+          <div class="panel p-3 text-xs text-[var(--muted)]">
+            <div class="font-semibold text-[var(--ink)] mb-1">Legend</div>
+            visit count = node radius · q̂ = node colour (blue→green) · last selected path = magenta glow
+          </div>
+        </div>
+        <div class="panel p-3">
+          <svg id="mctsSvg" viewBox="0 0 960 560" class="w-full h-[600px] tree-svg"></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: SELF-REFINE ============================= -->
+  <section data-pane="refine" class="hidden space-y-5">
+    <div class="panel p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Self-Refine loop · propose → critique → revise</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">Madaan et al. (2023): a single model iterates on its own output using a self-generated critique. We plot the reward trajectory and mark the reward-hacking / over-refinement regime.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="refNew" class="btn">🎲 New puzzle</button>
+          <button id="refRun" class="btn btn-primary">▶ Run loop</button>
+        </div>
+      </div>
+      <div class="grid lg:grid-cols-[300px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Puzzle</div>
+            <div id="refPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+          </div>
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)] space-y-2">
+            <div class="text-xs text-[var(--muted)] mb-1">Controls</div>
+            <label class="text-xs flex justify-between"><span>Max iterations</span><span class="mono num-k" id="refItVal">8</span></label>
+            <input type="range" id="refIt" min="1" max="20" value="8" step="1" />
+            <label class="text-xs flex justify-between"><span>Critic strength</span><span class="mono num-k" id="refCritVal">0.70</span></label>
+            <input type="range" id="refCrit" min="0" max="1" value="0.7" step="0.05" />
+            <label class="text-xs flex justify-between"><span>Over-refine drift</span><span class="mono num-k" id="refDriftVal">0.10</span></label>
+            <input type="range" id="refDrift" min="0" max="0.4" value="0.1" step="0.05" />
+          </div>
+          <div class="panel p-3 text-xs text-[var(--muted)]">
+            <div class="font-semibold text-[var(--ink)] mb-1">What to notice</div>
+            Real reward keeps rising until the critic starts over-correcting — the apparent self-reported reward continues up (reward hacking) while the real reward dips. This is the Goodhart regime.
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <svg id="refChart" viewBox="0 0 720 260" class="w-full h-[260px]"></svg>
+          </div>
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-2">Iteration log</div>
+            <div id="refLog" class="font-mono text-[0.76rem] leading-relaxed max-h-[280px] overflow-auto scroll-thin space-y-1"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: ARENA ============================= -->
+  <section data-pane="arena" class="hidden space-y-5">
+    <div class="panel p-5">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-3">
+        <div>
+          <h2 class="text-lg font-bold">Problem Arena · six strategies race on one puzzle</h2>
+          <p class="text-[var(--muted)] text-sm max-w-3xl">A head-to-head runoff. All strategies run on the same puzzle under the same compute budget; first to solve wins. Bars show time-to-solution and total tokens.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="arNew" class="btn">🎲 New puzzle</button>
+          <button id="arRun" class="btn btn-primary">▶ Race</button>
+        </div>
+      </div>
+      <div class="grid md:grid-cols-[260px_1fr] gap-5">
+        <div class="space-y-3">
+          <div class="panel p-3">
+            <div class="text-xs text-[var(--muted)] mb-1">Puzzle</div>
+            <div id="arPuzzle" class="mono text-3xl font-bold tracking-wider text-center py-3">? ? ? ?</div>
+          </div>
+          <div class="panel p-3 bg-[rgba(0,229,255,.03)]">
+            <div class="text-xs text-[var(--muted)] mb-2">Compute budget per strategy</div>
+            <label class="text-xs flex justify-between"><span>Max tokens</span><span class="mono num-k" id="arTokVal">2000</span></label>
+            <input type="range" id="arTok" min="200" max="8000" value="2000" step="200" />
+          </div>
+        </div>
+        <div class="panel p-3">
+          <div id="arResults" class="space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= TAB: THEORY ============================= -->
+  <section data-pane="theory" class="hidden space-y-5">
+    <div class="panel p-6 space-y-5 text-[0.92rem] leading-relaxed text-[var(--ink)]">
+      <h2 class="text-xl font-bold">The mathematics of test-time compute</h2>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">1. Inference scaling law (Snell et al. 2024, Brown et al. 2024)</h3>
+        <p class="text-[var(--muted)]">For a fixed pre-trained model, the probability of solving a problem with compute budget <span class="mono">C</span> empirically follows a power-log frontier:</p>
+        <p class="mono bg-[#0a1128] border border-[var(--border)] p-2 rounded mt-1">pass(C) ≈ 1 − exp(−α · C<sup>β</sup>)</p>
+        <p class="text-[var(--muted)] mt-1">with <span class="mono">β ≈ 0.3–0.6</span> depending on strategy. Critically: there exists a <i>compute-optimal</i> strategy per problem difficulty tier — greedy for easy, MCTS+PRM for hard. Below ~10⁴ inference FLOPs all strategies are compute-wasteful; above ~10⁸ the marginal gain collapses.</p>
+      </div>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">2. UCB1 selection rule</h3>
+        <p class="text-[var(--muted)]">Inside MCTS we descend by maximizing</p>
+        <p class="mono bg-[#0a1128] border border-[var(--border)] p-2 rounded mt-1">UCB(s,a) = q̂(s,a) + c · √( ln N(s) / n(s,a) )</p>
+        <p class="text-[var(--muted)] mt-1">where <span class="mono">q̂</span> is the running mean reward, <span class="mono">n</span> the visits, and <span class="mono">c</span> the exploration constant (√2 classical). In reasoning MCTS, <span class="mono">q̂</span> is replaced by a blend <span class="mono">λ · PRM + (1−λ) · rollout_reward</span>.</p>
+      </div>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">3. Outcome vs Process Reward Models</h3>
+        <div class="grid md:grid-cols-2 gap-3 mt-1">
+          <div class="panel p-3 diverge"><b>ORM</b> scores only the final answer — cheap, but noisy credit assignment. Best-of-N + ORM is the simplest successful test-time strategy.</div>
+          <div class="panel p-3 converge"><b>PRM</b> scores every intermediate step — expensive to train (Let's Verify Step by Step; OpenAI 2023) but allows early pruning. PRMs are the backbone of o1-style models.</div>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">4. Self-consistency (Wang et al. 2023)</h3>
+        <p class="text-[var(--muted)]">Sample K independent chains, return the <i>modal</i> answer. Works because many reasoning tasks admit multiple paths to the same correct answer but different incorrect answers diverge. Empirically &gt; 20 pp lift over greedy on GSM8K at K = 40.</p>
+      </div>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">5. Why Game-of-24?</h3>
+        <p class="text-[var(--muted)]">Introduced as a ToT benchmark by Yao et al. 2023 because (a) its search tree has a manageable branching factor, (b) ground-truth validation is trivial, and (c) GPT-4-greedy fails on most instances (pass@1 ≈ 7%). That makes it the <i>perfect</i> domain for comparing test-time strategies: the signal is loud.</p>
+      </div>
+
+      <div>
+        <h3 class="text-base font-bold text-[var(--cyan)] mb-1">Further reading</h3>
+        <ul class="list-disc pl-5 text-[var(--muted)] space-y-1">
+          <li>Snell, Lee, Xu, Kumar — <em>Scaling LLM Test-Time Compute Optimally</em>, 2024 (arXiv:2408.03314)</li>
+          <li>Yao et al. — <em>Tree of Thoughts: Deliberate Problem Solving with LLMs</em>, 2023 (arXiv:2305.10601)</li>
+          <li>Wang et al. — <em>Self-Consistency Improves Chain of Thought Reasoning</em>, ICLR 2023</li>
+          <li>Lightman et al. — <em>Let's Verify Step by Step</em>, OpenAI 2023 (arXiv:2305.20050)</li>
+          <li>Madaan et al. — <em>Self-Refine: Iterative Refinement with Self-Feedback</em>, NeurIPS 2023</li>
+          <li>DeepSeek-AI — <em>DeepSeek-R1</em>, 2025 · OpenAI — <em>o1 system card</em>, 2024</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="text-center text-xs text-[var(--muted)] pt-4 pb-6">
+    Built autonomously with Claude · single-file static app · MIT license ·
+    <a class="underline hover:text-[var(--cyan)]" href="https://github.com/middesurya">github.com/middesurya</a>
+  </footer>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
